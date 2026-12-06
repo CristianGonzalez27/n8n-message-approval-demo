@@ -1,0 +1,70 @@
+{
+  "name": "Editorial Review Demo",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "50be630f-9300-44bc-a902-423f61db3211",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {json: {draft: 'DEMO-A', action: 'submit', text: 'Bring a reusable bag.'}},\n  {json: {draft: 'DEMO-A', action: 'request_changes', feedback: 'Add the purpose.'}},\n  {json: {draft: 'DEMO-A', action: 'revise', text: 'Bring a reusable bag for the book swap.'}},\n  {json: {draft: 'DEMO-A', action: 'approve'}},\n  {json: {draft: 'DEMO-B', action: 'submit', text: 'Read the activity guide.'}},\n  {json: {draft: 'DEMO-B', action: 'decline'}},\n];"
+      },
+      "id": "50be630f-9300-44bc-a902-423f61db3212",
+      "name": "Load Fictional Review Events",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const transitions = {\n  new: {submit: 'pending'},\n  pending: {request_changes: 'changes_requested', approve: 'approved', decline: 'declined'},\n  changes_requested: {revise: 'pending', decline: 'declined'},\n  approved: {},\n  declined: {},\n};\n\nconst drafts = new Map();\nreturn $input.all().map(({json: event}) => {\n  if (typeof event.draft !== 'string' || !event.draft.trim()) {\n    throw new Error('A draft identifier is required.');\n  }\n  const previous = drafts.get(event.draft) || {status: 'new', revision: 0, text: '', feedback: ''};\n  const allowed = transitions[previous.status];\n  if (!Object.hasOwn(allowed, event.action)) {\n    throw new Error('This action is unavailable in the current state.');\n  }\n  const changesText = event.action === 'submit' || event.action === 'revise';\n  const requestsChanges = event.action === 'request_changes';\n  if (changesText && (typeof event.text !== 'string' || !event.text.trim())) {\n    throw new Error('Submitting or revising requires draft text.');\n  }\n  if (requestsChanges && (typeof event.feedback !== 'string' || !event.feedback.trim())) {\n    throw new Error('Requesting changes requires feedback.');\n  }\n  const current = {\n    status: allowed[event.action],\n    revision: previous.revision + Number(changesText),\n    text: changesText ? event.text.trim() : previous.text,\n    feedback: requestsChanges ? event.feedback.trim() : previous.feedback,\n  };\n  drafts.set(event.draft, current);\n  return {json: {draft: event.draft, action: event.action, ...current}};\n});"
+      },
+      "id": "50be630f-9300-44bc-a902-423f61db3213",
+      "name": "Replay Review Decisions",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Load Fictional Review Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Fictional Review Events": {
+      "main": [
+        [
+          {
+            "node": "Replay Review Decisions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
